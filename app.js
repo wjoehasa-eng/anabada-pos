@@ -142,9 +142,9 @@
     var html = S.students.map(function (s, i) {
       var cls = 'card';
       if (s.bal === 0) cls += ' zero';
-      else if (s.bal < 1000) cls += ' low';
+      else if (s.bal < 500) cls += ' low';
       var badge = s.bal === 0 ? (started ? '<span class="badge">다 씀</span>' : '')
-        : (s.bal < 1000 ? '<span class="badge">잔액 적음</span>' : '');
+        : (s.bal < 500 ? '<span class="badge">잔액 부족</span>' : '');
       return '<button type="button" class="' + cls + '" data-sid="' + esc(s.id) + '">' +
         '<span class="idx">' + (i + 1) + '</span>' + badge +
         '<span class="nm">' + esc(s.name) + '</span>' +
@@ -372,7 +372,7 @@
       return '<button type="button" data-pay="' + a + '"' + (off ? ' disabled' : '') + '>' + won(a) + '원</button>';
     }).join('');
     var blocked = amounts.some(function (a) { return a > st.bal; }) && st.bal > 0;
-    var lowCls = st.bal < 1000 ? ' low' : '';
+    var lowCls = st.bal < 500 ? ' low' : '';
     showSheet(
       '<div class="sh-head">' +
         '<div class="who">' + pill + '<h2>' + esc(st.name) + '</h2></div>' +
