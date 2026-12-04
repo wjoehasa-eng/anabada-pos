@@ -1,6 +1,6 @@
 /* 우리 반 아나바다 포스기 - 오프라인 실행용 캐시 */
-var CACHE = 'anabada-pos-v1.0.0';
-var ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+var CACHE = 'anabada-pos-v1.1.0';
+var ASSETS = ['./', './index.html', './styles.css', './app.js', './vendor/xlsx.mini.min.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(

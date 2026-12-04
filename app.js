@@ -3,7 +3,7 @@
 
   var KEY = 'anabada-pos-v1';
   var DEF_N = 26;
-  var VER = '1.0.0';
+  var VER = '1.1.0';
 
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var won = function (n) { return Math.round(n).toLocaleString('ko-KR'); };
@@ -69,13 +69,15 @@
   }
 
   function save() {
+    var ok = true;
     try {
       localStorage.setItem(KEY, JSON.stringify(S));
-      return true;
     } catch (e) {
       toast('저장 공간이 부족해 저장하지 못했어요');
-      return false;
+      ok = false;
     }
+    syncHash();
+    return ok;
   }
 
   function totalBal() {
@@ -585,10 +587,13 @@
       '</div>' +
       '<div class="sec" style="margin-top:14px">' +
         '<h3>학생 이름</h3>' +
-        '<p>한 줄에 한 명씩 붙여넣으세요. 붙여넣은 순서대로 자리에 놓여요.</p>' +
+        '<p>한 줄에 한 명씩 붙여넣거나, 엑셀 파일로 한 번에 넣을 수 있어요.</p>' +
         '<textarea id="namesInput" class="field" spellcheck="false">' + esc(names) + '</textarea>' +
         '<p class="count">지금 <b>' + S.students.length + '명</b> · 줄 수만큼 학생이 만들어져요</p>' +
         '<div class="row2"><button type="button" class="btn primary wide" data-act="apply-names">이름 적용</button></div>' +
+        '<div class="row2"><button type="button" class="btn wide" data-act="import-sheet">엑셀(.xlsx / .csv) 파일로 불러오기</button></div>' +
+        '<input type="file" id="sheetInput" accept=".xlsx,.xlsm,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>' +
+        '<p class="hint" style="margin-top:8px">엑셀·CSV 파일은 <b>이 브라우저 안에서만</b> 읽어요. 어디로도 보내지 않아요.</p>' +
       '</div>' +
       '<div class="sec">' +
         '<h3>백업</h3>' +
@@ -600,11 +605,15 @@
         '<input type="file" id="fileInput" accept=".json,application/json" hidden>' +
       '</div>' +
       '<div class="sec">' +
+        '<h3>교실 PC로 옮기기</h3>' +
+        '<p>집에서 미리 이름·금액을 세팅한 뒤 이 링크를 복사해 교실 PC에서 열면 그대로 이어집니다.</p>' +
+        '<div class="row2"><button type="button" class="btn primary wide" data-act="copy-url">이 페이지 주소 복사</button></div>' +
+        '<p class="hint" style="margin-top:10px">주소창에는 늘 <b>지금 명단과 잔액</b>이 함께 담겨 있어요. 즐겨찾기해 두면 브라우저 기록이 지워져도 이 주소로 그대로 되살아납니다.<br>학생 이름이 주소에 들어 있으니 <b>본인만</b> 쓰고 남에게 보내지 마세요.</p>' +
+      '</div>' +
+      '<div class="sec">' +
         '<h3>이 기기</h3>' +
         '<div class="kv"><span>결제 소리</span>' +
           '<button type="button" class="sw" data-act="sound" aria-pressed="' + (S.sound ? 'true' : 'false') + '" aria-label="결제 소리"></button></div>' +
-        '<div class="kv"><span>이 페이지 주소 복사</span>' +
-          '<button type="button" class="btn" data-act="copy-url">복사</button></div>' +
         '<p class="hint" style="margin-top:10px">모든 이름과 잔액은 <b>이 브라우저에만</b> 저장돼요. 서버로 보내지 않아요.<br>PC와 TV는 같은 화면을 띄우면 돼요.</p>' +
       '</div>' +
       '<div class="sec" style="margin-bottom:0">' +
@@ -628,9 +637,13 @@
   function applyNames() {
     var el = $('#namesInput');
     if (!el) return;
-    var names = el.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    applyNameList(el.value.split('\n'));
+  }
+
+  function applyNameList(list) {
+    var names = (list || []).map(function (s) { return String(s == null ? '' : s).trim(); }).filter(Boolean);
     if (!names.length) return toast('이름이 비어 있어요. 한 줄에 한 명씩 넣어 주세요');
-    if (names.length > 60) return toast('60명까지 넣을 수 있어요');
+    if (names.length > 60) return toast('60명까지 넣을 수 있어요. 지금 ' + names.length + '줄이에요');
     var dup = {};
     names.forEach(function (n) { dup[n] = (dup[n] || 0) + 1; });
     var dups = Object.keys(dup).filter(function (k) { return dup[k] > 1; });
@@ -723,21 +736,343 @@
   }
 
   function copyUrl() {
-    var url = location.href;
-    var done = function () { toast('주소를 복사했어요'); };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(done, fallback);
-    } else fallback();
-    function fallback() {
+    syncHash();
+    copyText(location.href, '명단·잔액이 담긴 주소를 복사했어요');
+  }
+
+  function copyText(text, okMsg) {
+    var done = function () { toast(okMsg || '복사했어요'); };
+    var fallback = function () {
       var ta = document.createElement('textarea');
-      ta.value = url;
+      ta.value = text;
+      ta.setAttribute('readonly', '');
       ta.style.position = 'fixed';
+      ta.style.top = '0';
       ta.style.opacity = '0';
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand('copy'); done(); } catch (e) { toast(url); }
+      ta.setSelectionRange(0, text.length);
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
       ta.remove();
+      if (ok) done(); else showLinkBox(text);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else fallback();
+  }
+
+  function showLinkBox(text) {
+    modalResolve = null;
+    $('#modalBody').innerHTML =
+      '<h3>주소를 직접 복사해 주세요</h3>' +
+      '<p>아래 주소를 길게 누르거나 Ctrl+C로 복사하세요.</p>' +
+      '<input id="linkBox" class="linkbox" readonly value="' + esc(text) + '">' +
+      '<div class="mrow" style="margin-top:14px"><button type="button" class="btn primary wide" data-m="0">닫기</button></div>';
+    $('#modal').hidden = false;
+    var box = $('#linkBox');
+    if (box) { box.focus(); box.select(); }
+  }
+
+  /* ---------------- 명단·잔액을 주소(#d=)에 담기 ---------------- */
+
+  function b64u(u8) {
+    var s = '';
+    for (var i = 0; i < u8.length; i += 0x8000) {
+      s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
     }
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function unb64u(str) {
+    var s = String(str).replace(/-/g, '+').replace(/_/g, '/').replace(/[^A-Za-z0-9+/]/g, '');
+    while (s.length % 4) s += '=';
+    var bin = atob(s);
+    var u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
+
+  function encodeState() {
+    var data = { v: 1, s: S.students.map(function (s) { return [s.name, s.bal]; }) };
+    return 'p' + b64u(new TextEncoder().encode(JSON.stringify(data)));
+  }
+
+  function decodeState(payload) {
+    var kind = payload.charAt(0);
+    var body;
+    if (kind === 'z' || kind === 'p') { body = payload.slice(1); }
+    else { kind = 'p'; body = payload; }
+    var bytes = unb64u(body);
+    var parse = function (bytes) {
+      var obj = JSON.parse(new TextDecoder().decode(bytes));
+      var list = obj && Array.isArray(obj.s) ? obj.s : [];
+      var students = [];
+      list.forEach(function (it, i) {
+        if (!it) return;
+        var name = Array.isArray(it) ? it[0] : it.name;
+        var bal = Array.isArray(it) ? it[1] : it.bal;
+        name = String(name == null ? '' : name).trim().slice(0, 20);
+        bal = Math.round(Number(bal));
+        if (!name) return;
+        students.push({ name: name, bal: isFinite(bal) && bal > 0 ? bal : 0 });
+      });
+      return students;
+    };
+    if (kind !== 'z') return parse(bytes);
+    if (!window.DecompressionStream) throw new Error('decompress unavailable');
+    return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')))
+      .arrayBuffer().then(function (buf) { return parse(new Uint8Array(buf)); });
+  }
+
+  /* 주소창 #d= 를 지금 상태로 맞춥니다(히스토리는 쌓지 않음) */
+  function syncHash() {
+    var payload;
+    try { payload = encodeState(); } catch (e) { return; }
+    var next = location.href.split('#')[0] + '#d=' + payload;
+    try {
+      if (location.href !== next) history.replaceState(null, '', next);
+    } catch (e) {
+      try { location.replace(next); } catch (e2) { /* 주소를 못 바꿔도 동작에는 지장 없음 */ }
+    }
+  }
+
+  function hashPayload() {
+    var m = /(?:^#|&)d=([A-Za-z0-9\-_]+)/.exec(location.hash || '');
+    return m ? m[1] : null;
+  }
+
+  function isPristine() {
+    if (S.groups.length) return false;
+    for (var i = 0; i < S.students.length; i++) {
+      if (S.students[i].bal !== 0) return false;
+      if (S.students[i].name !== (i + 1) + '번') return false;
+    }
+    return true;
+  }
+
+  function hydrateFromHash() {
+    var payload = hashPayload();
+    if (!payload) { if (!isPristine()) syncHash(); return; }
+    var apply = function (students) {
+      var sum = students.reduce(function (a, s) { return a + s.bal; }, 0);
+      var same = students.length === S.students.length && students.every(function (s, i) {
+        return S.students[i] && S.students[i].name === s.name && S.students[i].bal === s.bal;
+      });
+      if (same) { syncHash(); return; }
+      var open = function () {
+        var sound = S.sound;
+        S = {
+          v: 1,
+          students: students.map(function (s, i) { return { id: 's' + (i + 1), name: s.name, bal: s.bal }; }),
+          groups: [],
+          seq: students.length + 1,
+          sound: sound,
+          createdAt: Date.now()
+        };
+        save(); render();
+        toast('주소에서 ' + students.length + '명 · ' + won(sum) + '원을 불러왔어요');
+      };
+      if (isPristine()) { open(); return; }
+      ask({
+        title: '주소에 담긴 명단을 불러올까요?',
+        msg: students.length + '명 · 총 잔액 ' + won(sum) + '원\n지금 이 브라우저에 있는 명단·잔액·내역은 덮어써져요.',
+        ok: '불러오기',
+        cancel: '그냥 두기',
+        danger: true
+      }).then(function (ok) {
+        if (ok) open();
+        else toast('주소는 그대로 두었어요. 다시 열면 또 물어봐요', { ms: 4000 });
+      });
+    };
+    var fail = function () {
+      toast('주소에 담긴 명단을 읽지 못했어요');
+      try { history.replaceState(null, '', location.href.split('#')[0]); } catch (e) { /* noop */ }
+      syncHash();
+    };
+    var result;
+    try { result = decodeState(payload); } catch (e) { fail(); return; }
+    if (result && typeof result.then === 'function') {
+      result.then(function (students) {
+        if (!students || !students.length) fail(); else apply(students);
+      }, fail);
+    } else if (result && result.length) {
+      apply(result);
+    } else fail();
+  }
+
+  /* ---------------- 엑셀 · CSV 명단 읽기 ---------------- */
+
+  var NAME_HEAD = /^(이\s*름|성\s*명|학생\s*이름|학생명|학\s*생|name|student|student\s*name)$/i;
+  var LABEL_HEAD = /^(번\s*호|연\s*번|no\.?|#|반|성\s*별|금\s*액|잔\s*액|비\s*고|메\s*모|amount|balance|note|class)$/i;
+
+  function cellText(v) {
+    return String(v == null ? '' : v).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  /* UTF-8 / UTF-16 / EUC-KR(CP949) 자동 판별 */
+  function decodeBytes(u8) {
+    if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) {
+      return new TextDecoder('utf-8').decode(u8.subarray(3));
+    }
+    if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) {
+      return new TextDecoder('utf-16le').decode(u8.subarray(2));
+    }
+    if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) {
+      return new TextDecoder('utf-16be').decode(u8.subarray(2));
+    }
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(u8);
+    } catch (e) {
+      try { return new TextDecoder('euc-kr').decode(u8); }
+      catch (e2) { return new TextDecoder('utf-8').decode(u8); }
+    }
+  }
+
+  function parseDelimited(text) {
+    text = String(text).replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
+    var head = text.split('\n').slice(0, 8).join('\n');
+    var cand = [[',', (head.match(/,/g) || []).length], ['\t', (head.match(/\t/g) || []).length], [';', (head.match(/;/g) || []).length]];
+    cand.sort(function (a, b) { return b[1] - a[1]; });
+    var delim = cand[0][1] > 0 ? cand[0][0] : ',';
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      if (q) {
+        if (ch === '"') {
+          if (text.charAt(i + 1) === '"') { cell += '"'; i++; }
+          else q = false;
+        } else cell += ch;
+        continue;
+      }
+      if (ch === '"') { q = true; continue; }
+      if (ch === delim) { row.push(cell); cell = ''; continue; }
+      if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; continue; }
+      cell += ch;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  function cleanGrid(rows) {
+    return (rows || []).map(function (r) { return (r || []).map(cellText); })
+      .filter(function (r) { return r.some(function (c) { return c !== ''; }); });
+  }
+
+  function looksNumber(v) {
+    return /^[-+]?[\d,]+(\.\d+)?\s*$/.test(v);
+  }
+
+  function guessLayout(rows) {
+    var first = rows[0] || [];
+    var col = -1, skip = 0;
+    for (var i = 0; i < first.length; i++) {
+      if (NAME_HEAD.test(first[i])) { col = i; skip = 1; break; }
+    }
+    if (col < 0 && rows.length > 1 && first.some(function (c) { return c && LABEL_HEAD.test(c); })) skip = 1;
+    var data = rows.slice(skip);
+    if (col < 0) {
+      col = 0;
+      for (var j = 0; j < (data[0] || []).length; j++) { if (data[0][j]) { col = j; break; } }
+    }
+    var vals = data.map(function (r) { return r[col] || ''; }).filter(Boolean);
+    if (vals.length && vals.every(looksNumber)) {
+      for (var k = 0; k < (data[0] || []).length; k++) {
+        if (k === col) continue;
+        var alt = data.map(function (r) { return r[k] || ''; }).filter(Boolean);
+        if (alt.length && alt.every(function (v) { return !looksNumber(v); })) { col = k; break; }
+      }
+    }
+    return { col: col, skip: skip };
+  }
+
+  function nameListFrom(rows, col, skip) {
+    var out = [];
+    rows.slice(skip).forEach(function (r) {
+      var v = cellText(r[col]);
+      if (!v) return;
+      v = v.replace(/^\d{1,3}[.)]\s+/, '').trim();
+      if (v) out.push(v.slice(0, 20));
+    });
+    return out;
+  }
+
+  function colLetter(i) {
+    var s = '';
+    i = Number(i) || 0;
+    do { s = String.fromCharCode(65 + (i % 26)) + s; i = Math.floor(i / 26) - 1; } while (i >= 0);
+    return s;
+  }
+
+  function readSheetFile(file) {
+    if (!file) return;
+    var name = String(file.name || '');
+    var isCsv = /\.(csv|txt)$/i.test(name) || /csv|text\/plain/.test(String(file.type || ''));
+    var fail = function () { toast('파일을 읽지 못했어요. 다른 파일로 다시 해 보세요'); };
+    file.arrayBuffer().then(function (buf) {
+      var u8 = new Uint8Array(buf);
+      if (!u8.length) return fail();
+      if (isCsv) { showNamePreview(parseDelimited(decodeBytes(u8)), name); return; }
+      if (typeof XLSX === 'undefined') {
+        toast('엑셀 읽기 기능을 불러오지 못했어요. 인터넷이 되는 곳에서 한 번 열어 주세요');
+        return;
+      }
+      var wb = XLSX.read(u8, { type: 'array' });
+      var sheetName = (wb.SheetNames || []).filter(function (n) {
+        var ws = wb.Sheets[n];
+        return ws && XLSX.utils.sheet_to_json(ws, { header: 1 }).length;
+      })[0] || wb.SheetNames[0];
+      var ws = wb.Sheets[sheetName];
+      if (!ws) return fail();
+      var rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '', blankrows: false });
+      showNamePreview(rows, name);
+    }).catch(fail);
+  }
+
+  function showNamePreview(rawRows, fileName) {
+    var rows = cleanGrid(rawRows);
+    if (!rows.length) return toast('파일에서 읽을 내용이 없어요');
+    var lay = guessLayout(rows);
+    var maxCols = rows.reduce(function (n, r) { return Math.max(n, r.length); }, 0);
+    var opts = '';
+    for (var i = 0; i < Math.min(maxCols, 12); i++) {
+      var sample = '';
+      for (var k = 0; k < rows.length && k < 6; k++) { if (rows[k][i]) { sample = rows[k][i]; break; } }
+      opts += '<option value="' + i + '"' + (i === lay.col ? ' selected' : '') + '>' + colLetter(i) + '열' +
+        (sample ? ' · ' + esc(sample.slice(0, 10)) : ' (비어 있음)') + '</option>';
+    }
+    showSheet(
+      '<div class="sh-head">' +
+        '<div class="who"><h2>명단 미리보기</h2></div>' +
+        '<button type="button" class="x" data-act="close" aria-label="닫기">✕</button>' +
+      '</div>' +
+      '<p class="hint" style="margin:2px 0 10px">' + esc(fileName) + ' · 이 브라우저 안에서만 읽었어요</p>' +
+      '<div class="kv"><span>이름이 있는 열</span><select id="pvCol" class="sel">' + opts + '</select></div>' +
+      '<label class="chk"><input type="checkbox" id="pvHead"' + (lay.skip ? ' checked' : '') + '> 첫 줄은 제목줄이라 빼기</label>' +
+      '<p class="count">읽은 이름 <b id="pvCount">0</b>명</p>' +
+      '<div class="pvlist" id="pvList"></div>' +
+      '<div class="row2"><button type="button" class="btn wide" data-act="close">취소</button>' +
+        '<button type="button" class="btn primary wide" data-act="pv-apply">이 이름들로 적용</button></div>' +
+      '<p class="hint" style="margin-top:10px">이름이 다른 열에 있으면 위에서 열을 바꿔 보세요. 적용하면 지금 명단이 이 이름들로 바뀌어요.</p>'
+    );
+    var sel = $('#pvCol'), chk = $('#pvHead'), listEl = $('#pvList'), cntEl = $('#pvCount');
+    var current = function () { return nameListFrom(rows, Number(sel.value) || 0, chk && chk.checked ? 1 : 0); };
+    var paint = function () {
+      var names = current();
+      if (cntEl) cntEl.textContent = names.length;
+      listEl.innerHTML = names.length
+        ? names.slice(0, 10).map(function (n2, idx) {
+            return '<div class="pvrow"><span class="pi">' + (idx + 1) + '</span>' + esc(n2) + '</div>';
+          }).join('') + (names.length > 10 ? '<div class="pvmore">… 외 ' + (names.length - 10) + '명</div>' : '')
+        : '<div class="pvmore">이 열에서는 이름을 찾지 못했어요. 다른 열을 골라 보세요.</div>';
+      var btn = $('#sheetBody [data-act="pv-apply"]');
+      if (btn) btn.disabled = names.length === 0;
+    };
+    if (sel) sel.addEventListener('change', paint);
+    if (chk) chk.addEventListener('change', paint);
+    paint();
+    var applyBtn = $('#sheetBody [data-act="pv-apply"]');
+    if (applyBtn) applyBtn.addEventListener('click', function () { applyNameList(current()); });
   }
 
   /* ---------------- events ---------------- */
@@ -794,6 +1129,7 @@
     if (act === 'badd-custom') { batchAdd($('#baddInput') ? $('#baddInput').value : ''); return; }
     if (act === 'reset-bal') { resetBalances(); return; }
     if (act === 'apply-names') { applyNames(); return; }
+    if (act === 'import-sheet') { var si = $('#sheetInput'); if (si) si.click(); return; }
     if (act === 'export') { exportJSON(); return; }
     if (act === 'import') { var fi = $('#fileInput'); if (fi) fi.click(); return; }
     if (act === 'reset-all') { resetAll(); return; }
@@ -809,11 +1145,14 @@
   });
 
   document.addEventListener('change', function (e) {
-    if (e.target && e.target.id === 'fileInput') {
-      var f = e.target.files && e.target.files[0];
-      e.target.value = '';
-      importJSON(f);
-    }
+    var t = e.target;
+    if (!t || !t.id) return;
+    if (t.id !== 'fileInput' && t.id !== 'sheetInput') return;
+    var id = t.id;
+    var f = t.files && t.files[0];
+    t.value = '';
+    if (id === 'sheetInput') readSheetFile(f);
+    else importJSON(f);
   });
 
   document.addEventListener('click', function (e) {
@@ -849,6 +1188,15 @@
     });
   });
 
+  window.addEventListener('hashchange', function () {
+    var p = hashPayload();
+    if (!p) return;
+    var mine = null;
+    try { mine = encodeState(); } catch (e) { mine = null; }
+    if (mine && p === mine) return;
+    hydrateFromHash();
+  });
+
   window.addEventListener('resize', scheduleLayout);
   if (window.ResizeObserver) {
     var ro = new ResizeObserver(function () { scheduleLayout(); });
@@ -861,6 +1209,7 @@
     render();
     requestAnimationFrame(layout);
     setTimeout(layout, 120);
+    hydrateFromHash();
     if (!S.groups.length && totalBal() === 0) {
       setTimeout(function () {
         toast('먼저 [일괄 부여]로 전원 시작 금액을 정해 주세요', { ms: 6000 });
