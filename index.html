@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>우리 반 아나바다 포스기</title>
+<meta name="description" content="학급 아나바다 장터용 포스기. 학생 카드를 누르고 금액을 한 번 누르면 잔액이 바로 깎입니다.">
+<meta name="theme-color" content="#F2F4F6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="아나바다">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css?v=1.0.0">
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">🛒</span>
+        <h1>우리 반 아나바다</h1>
+        <span class="tag">포스기</span>
+      </div>
+      <div class="stats">
+        <div class="stat"><span>총 잔액</span><b id="statBal">0원</b></div>
+        <div class="stat"><span>결제</span><b id="statUse">0건 · 0원</b></div>
+      </div>
+      <div class="acts">
+        <button class="btn primary" id="bBatch" type="button">일괄 부여</button>
+        <button class="btn" id="bUndo" type="button" disabled>되돌리기</button>
+        <button class="btn" id="bHist" type="button">내역</button>
+        <button class="btn" id="bSet" type="button">설정</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <div id="grid" class="grid" aria-label="학생 잔액"></div>
+    </main>
+  </div>
+
+  <div id="sheet" class="sheet-wrap" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="메뉴">
+      <div id="sheetBody"></div>
+    </div>
+  </div>
+
+  <div id="modal" class="modal-wrap" hidden>
+    <div class="modal-backdrop"></div>
+    <div class="modal" role="alertdialog" aria-modal="true">
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+  <script src="app.js?v=1.0.0"></script>
+</body>
+</html>

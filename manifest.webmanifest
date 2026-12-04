@@ -1,0 +1,16 @@
+{
+  "name": "우리 반 아나바다 포스기",
+  "short_name": "아나바다",
+  "description": "학급 아나바다 장터용 포스기. 학생 카드를 누르고 금액을 한 번 누르면 잔액이 바로 깎입니다.",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F2F4F6",
+  "theme_color": "#F2F4F6",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
