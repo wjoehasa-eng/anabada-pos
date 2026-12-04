@@ -179,7 +179,9 @@
       var ch = (H - gap * (rows - 1)) / rows;
       if (cw < 84 || ch < 54) continue;
       var fill = n / (c * rows);
-      var score = Math.min(cw, ch * 1.55) * (0.94 + 0.06 * fill);
+      var ratio = cw / ch;
+      var aspect = ratio > 1.9 ? 0.85 : (ratio < 0.8 ? 0.92 : 1);
+      var score = Math.min(cw, ch * 1.55) * (fill >= 0.9 ? 1 : 0.8) * aspect;
       if (!best || score > best.score) best = { c: c, rows: rows, cw: cw, ch: ch, score: score };
     }
     if (!best) {
